@@ -21,7 +21,12 @@ const result = await build({
   legalComments: 'none',
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const css = await readFile(join(root, 'css/styles.css'), 'utf8');
+let css = await readFile(join(root, 'css/styles.css'), 'utf8');
+// Inline the font files so the build stays one self-contained file.
+for (const m of [...css.matchAll(/url\('\.\.\/fonts\/([\w-]+\.woff2)'\)/g)]) {
+  const data = await readFile(join(root, 'fonts', m[1]));
+  css = css.replace(m[0], `url(data:font/woff2;base64,${data.toString('base64')})`);
+}
 const favicon = await readFile(join(root, 'favicon.svg'), 'utf8');
 const faviconUri = `data:image/svg+xml;base64,${Buffer.from(favicon).toString('base64')}`;
 

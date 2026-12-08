@@ -444,7 +444,7 @@ export function createGameView({ services, onMenu }) {
       setStatus([
         h('div', { class: `result ${youWon ? 'won' : 'lost'}` }, headline),
         h('div', { class: 'result-detail' }, detail),
-        matchOver ? null : h('div', { class: 'result-next' }, `${nextFirstName} names first next game.`),
+        matchOver ? null : h('div', { class: 'result-next' }, `${nextFirstName} ${nextFirstName === 'You' ? 'start' : 'starts'} first next game.`),
       ]);
       const again = h('button', { class: 'btn primary', dataset: { act: 'again' } }, matchOver ? 'New match' : 'Next game');
       const menu = h('button', { class: 'btn ghost', dataset: { act: 'menu' } }, 'Menu');

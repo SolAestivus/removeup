@@ -27,8 +27,8 @@ npm run build      # writes dist/index.html, one file with CSS + JS + icon inlin
 ## Publish on GitHub Pages
 
 1. Create a repository (for example `removeup`) and push this folder to it.
-2. Run `npm run build` and commit the `dist` folder.
-3. In the repository go to Settings, then Pages, and deploy from the `main` branch. Because `dist/index.html` is a single file, you can also just copy it to wherever you host your other games.
+2. In the repository go to Settings, then Pages. Under Branch choose `main` and `/ (root)`, then Save. The root `index.html` runs as is, so no build step is needed.
+3. Optional: `dist/index.html` is a single self-contained file, so you can also copy it to wherever you host other games.
 
 (Vercel also works, but nothing here needs it.)
 
@@ -61,6 +61,7 @@ js/core/              rules, session, computer AI, rng (no DOM, fully tested)
 js/game/              controllers (who acts each turn) and statistics
 js/services/          storage, audio, ads, in-app purchases, Play Games (stubs where noted)
 js/ui/                screens, the game table, candy and textbook art
+fonts/                textbook lettering (embedded by the build)
 tests/                node --test suites
 tools/                dev server and build script
 ```
@@ -70,3 +71,5 @@ See `ARCHITECTURE.md` for how the pieces fit and the plan for each future featur
 ## Credits
 
 The 道 stamp is the outline of that character from Noto Serif CJK (SIL Open Font License 1.1).
+
+The textbook lettering is IM Fell English SC and IM Fell English Italic (Igino Marini, via Fontsource), also under the SIL Open Font License 1.1. The font files live in `fonts/` and `npm run build` embeds them in `dist/index.html`.
