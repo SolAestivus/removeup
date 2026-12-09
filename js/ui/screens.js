@@ -58,7 +58,7 @@ function toggleRow({ label, hint, value, onChange }) {
 }
 
 // ---------------------------------------------------------------- menu
-export function menuScreen({ onPlay, onHow, onSettings, onAbout }) {
+export function menuScreen({ onPlay, onTwoPlayer, onHow, onSettings, onAbout }) {
   const stack = h('div', { class: 'logo-stack', 'aria-hidden': 'true' });
   ['blue', 'orange', 'green', 'yellow', 'red', 'brown'].forEach((c, i) => {
     const el = candyEl(c, { size: 54 });
@@ -73,9 +73,10 @@ export function menuScreen({ onPlay, onHow, onSettings, onAbout }) {
       { class: 'menu-inner' },
       stack,
       h('h1', { class: 'logo' }, 'RemoveUp'),
-      h('p', { class: 'tagline' }, 'Name a color. Take their top candy.'),
+      h('p', { class: 'tagline' }, h('span', {}, 'Order Your Colors.'), ' ', h('span', {}, 'Take Their Top Candy.')),
       h('div', { class: 'menu-buttons' },
-        h('button', { class: 'btn primary big', onclick: onPlay }, 'Play'),
+        h('button', { class: 'btn primary big', onclick: onPlay }, 'Play the Computer'),
+        h('button', { class: 'btn primary big', onclick: onTwoPlayer }, 'Two Players'),
         h('button', { class: 'btn', onclick: onHow }, 'How to Play'),
         h('button', { class: 'btn', onclick: onSettings }, 'Settings'),
         h('button', { class: 'btn', onclick: onAbout }, 'About'),
@@ -86,7 +87,7 @@ export function menuScreen({ onPlay, onHow, onSettings, onAbout }) {
 }
 
 // ---------------------------------------------------------------- setup
-export function setupScreen({ initial, onStart, onBack }) {
+export function setupScreen({ initial, twoPlayer = false, onStart, onBack }) {
   const s = { ...initial };
 
   const countVal = h('output', { class: 'count-val', 'aria-live': 'polite' }, String(s.candies));
@@ -121,8 +122,8 @@ export function setupScreen({ initial, onStart, onBack }) {
   const first = segmented({
     name: 'Who goes first',
     options: [
-      { value: 'p1', label: 'You (Player 1)' },
-      { value: 'p2', label: 'Computer (Player 2)' },
+      { value: 'p1', label: twoPlayer ? 'Player 1' : 'You (Player 1)' },
+      { value: 'p2', label: twoPlayer ? 'Player 2' : 'Computer (Player 2)' },
     ],
     value: s.firstPlayerId,
     onChange: (v) => (s.firstPlayerId = v),
@@ -131,7 +132,7 @@ export function setupScreen({ initial, onStart, onBack }) {
   const ruleHints = {
     [NEXT_GAME_RULES.MAKE_IT_TAKE_IT]: 'The winner names first in the next game.',
     [NEXT_GAME_RULES.STANDARD]: 'The loser names first in the next game.',
-    [NEXT_GAME_RULES.ALTERNATING]: 'You trade the first turn every game.',
+    [NEXT_GAME_RULES.ALTERNATING]: 'The first turn trades sides every game.',
   };
   const ruleHint = h('p', { class: 'hint' }, ruleHints[s.rule]);
   const rule = segmented({
@@ -186,19 +187,21 @@ export function setupScreen({ initial, onStart, onBack }) {
   return h(
     'div',
     { class: 'screen setup' },
-    backBar('New Game', onBack),
+    backBar(twoPlayer ? 'Two Players' : 'New Game', onBack),
     h(
       'div',
       { class: 'scroll' },
       h('div', { class: 'form' },
         field('Candies each', h('div', { class: 'stepper' }, minus, countVal, plus), h('p', { class: 'hint' }, `Between ${MIN_CANDIES} and ${MAX_CANDIES}. Everyone is dealt from the same ${POOL_SIZE}-candy pool.`)),
-        field('Opponent', diff.el, diffBlurb),
+        twoPlayer
+          ? field('Pass and play', h('p', { class: 'hint' }, 'Share this device. A cover screen hides the candies each time you hand it over.'))
+          : field('Opponent', diff.el, diffBlurb),
         field('Who goes first?', first.el),
         field('After a game', rule.el, ruleHint),
         field('Session', mode.el, bestOfRow),
         h('details', { class: 'advanced' },
           h('summary', {}, 'Advanced rules'),
-          field("When you name a color, you're told…", feedback.el, h('p', { class: 'hint' }, '"Keep it secret" (the default) means you learn nothing until the game ends. "Tell me how many" lets you hear how many candies the other player took, a clue the computer gets too.')),
+          field("When you name a color, you're told…", feedback.el, h('p', { class: 'hint' }, `"Keep it secret" (the default) means you learn nothing until the game ends. "Tell me how many" lets you hear how many candies the other player took${twoPlayer ? ', shown when it is your turn to name again.' : ', a clue the computer gets too.'}`)),
         ),
       ),
     ),
@@ -223,8 +226,9 @@ export function howToScreen({ onBack }) {
           h('li', {}, h('strong', {}, 'Line up. '), "Put your candies in a vertical row in any order. A textbook hides your opponent's row from you, and yours from them."),
           h('li', {}, h('strong', {}, 'Name a color. '), 'On your turn, name any color. Your opponent must find their lowest candy of that color and remove it and every candy below it.'),
           h('li', {}, h('strong', {}, 'None of that color? '), 'Then they just press OK. Nothing is removed and the turn passes.'),
-          h('li', {}, h('strong', {}, 'Removing your own. '), 'When the computer names a color, tap your lowest candy of that color. Tap the wrong one and a red X will tell you. Then press OK.'),
+          h('li', {}, h('strong', {}, 'Removing your own. '), 'When your opponent names a color, tap your lowest candy of that color. Tap the wrong one and a red X will tell you. Then press OK.'),
           h('li', {}, h('strong', {}, 'Win. '), "Name the color of your opponent's top candy when it is their only one of that color, and their whole row goes. You win!"),
+          h('li', {}, h('strong', {}, 'Two players, one device. '), 'Each of you arranges in secret. After naming a color, hand the device over. The other player uncovers, removes, then names a color and hands it back.'),
         ),
         h('p', { class: 'tip' }, h('strong', {}, 'Tip: '), 'a top candy whose color appears again lower down is safe until those lower ones are gone. Think about which colors you put on top.'),
       ),
@@ -253,7 +257,7 @@ export function settingsScreen({ settings, stats, onChange, onResetStats, onBack
           toggleRow({ label: 'Shape marks on candies', hint: 'Adds a small symbol (triangle, square, plus, star, diamond, hexagon) to each candy as a second clue.', value: settings.marks, onChange: (v) => onChange({ marks: v }) }),
         ),
         h('section', { class: 'field' },
-          h('div', { class: 'field-label' }, 'Your record'),
+          h('div', { class: 'field-label' }, 'Your record against the computer'),
           h('table', { class: 'stats' },
             h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Games'), h('th', {}, 'Wins'), h('th', {}, 'Win %'))),
             h('tbody', {}, rows),

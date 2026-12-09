@@ -33,12 +33,14 @@ export function createGameView({ services, onMenu }) {
   const statusEl = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' });
   const controlsEl = h('div', { class: 'controls' });
   const panelEl = h('footer', { class: 'panel' }, statusEl, controlsEl);
+  const coverEl = h('div', { class: 'cover', hidden: true });
   const el = h(
     'div',
     { class: 'screen game', hidden: true },
     h('header', { class: 'topbar' }, menuBtn, h('div', { class: 'scoreboard' }, gameLine, tallyLine), soundBtn),
     tableEl,
     panelEl,
+    coverEl,
   );
 
   const syncSoundIcon = () => {
@@ -139,6 +141,7 @@ export function createGameView({ services, onMenu }) {
   function renderItems() {
     for (const it of items) it.el?.remove();
     items.forEach((it) => {
+      if (it.gone) return;
       it.el = candyEl(it.color, { marks: cfg.marks, label: cfg.labels });
       slotsEl.append(it.el);
     });
@@ -155,7 +158,7 @@ export function createGameView({ services, onMenu }) {
     /** Set up a fresh game. `hand` is your dealt colors (unordered). */
     mount(options) {
       view.teardown();
-      cfg = options;
+      cfg = { ...options, players: { [options.you.id]: options.you.name, [options.opponent.id]: options.opponent.name } };
       phase = 'idle';
       selectedIdx = null;
       selectedColor = null;
@@ -180,6 +183,7 @@ export function createGameView({ services, onMenu }) {
       resizeObs?.disconnect();
       resizeObs = null;
       clearTimeout(wrongTimer);
+      view.uncover();
     },
 
     hide() {
@@ -187,10 +191,80 @@ export function createGameView({ services, onMenu }) {
       el.hidden = true;
     },
 
+    // ----- pass and play -----
+    uncover() {
+      el.classList.remove('covered');
+      coverEl.hidden = true;
+      clear(coverEl);
+    },
+
+    /**
+     * Hide everything and wait for `toId` to say they have the device. The previous player's candies
+     * are taken off the page, not just painted over. `color` is the color just named, if any.
+     */
+    handoff({ toId, color = null, signal }) {
+      phase = 'handoff';
+      for (const it of items) it.el?.remove();
+      items = [];
+      setStatus([]);
+      setControls();
+      const name = cfg.players[toId];
+      const button = h('button', { class: 'btn primary big wide' }, `I'm ${name}`);
+      clear(coverEl);
+      coverEl.append(
+        h(
+          'div',
+          { class: 'cover-card' },
+          h('p', { class: 'cover-pass' }, 'Pass the device to'),
+          h('h2', { class: 'cover-name' }, name),
+          color ? h('p', { class: 'cover-named' }, 'The color named is ', colorWord(color), '.') : null,
+          button,
+          h('p', { class: 'cover-note' }, 'No peeking at each other\u2019s candies.'),
+        ),
+      );
+      el.classList.add('covered');
+      coverEl.hidden = false;
+      const shownAt = performance.now();
+      return waitFor(signal, (resolve) => {
+        const onTap = () => {
+          // Ignore the second half of an accidental double tap on the previous button.
+          if (performance.now() - shownAt < 400) return;
+          audio.tap();
+          resolve();
+        };
+        button.addEventListener('click', onTap);
+        return () => {
+          button.removeEventListener('click', onTap);
+          view.uncover();
+        };
+      });
+    },
+
+    /** Show the table from `playerId`'s side. `player` is { slots, length }: their row as it stands. */
+    setSeat(playerId, player) {
+      const otherId = Object.keys(cfg.players).find((id) => id !== playerId);
+      cfg.you = { id: playerId, name: cfg.players[playerId] };
+      cfg.opponent = { id: otherId, name: cfg.players[otherId] };
+      labelMe.querySelector('.who').textContent = cfg.you.name;
+      labelOpp.querySelector('.who').textContent = cfg.opponent.name;
+      for (const it of items) it.el?.remove();
+      items = player.slots.map((color, i) => ({ id: i, color, el: null, gone: i >= player.length }));
+      renderItems();
+    },
+
+    /** Game over in pass-and-play: both full rows side by side, removed candies faded. */
+    revealBoth(left, right) {
+      view.setSeat(right.id, { slots: right.slots, length: right.slots.length });
+      items.forEach((it, i) => i >= right.length && it.el.classList.add('taken'));
+      el.querySelector('.me-title').textContent = 'Final row';
+      view.revealOpponent(left.slots, left.length);
+    },
+
     updateScoreboard(session) {
       const bo = session.mode === SESSION_MODES.BEST_OF;
       gameLine.textContent = bo ? `Game ${session.gameNumber} · Best of ${session.bestOf}` : `Game ${session.gameNumber} · Play Forever`;
-      tallyLine.textContent = `${cfg.you.name} ${session.wins[cfg.you.id]} – ${session.wins[cfg.opponent.id]} ${cfg.opponent.name}`;
+      const [a, b] = session.playerIds; // fixed order, whoever is holding the device
+      tallyLine.textContent = `${cfg.players[a]} ${session.wins[a]} – ${session.wins[b]} ${cfg.players[b]}`;
     },
 
     /** Highlight who is naming and who is removing. */
@@ -231,10 +305,15 @@ export function createGameView({ services, onMenu }) {
     },
 
     // ----- you name a color -----
-    showPickPrompt() {
+    showPickPrompt(lastCall = null) {
       phase = 'pick';
       selectedColor = null;
-      setStatus([h('strong', {}, 'Your turn. '), 'Name a color. Your opponent must remove their lowest candy of that color, and everything below it.']);
+      const took = lastCall?.removedCount;
+      setStatus([
+        h('strong', {}, cfg.passAndPlay ? `${cfg.you.name}, your turn. ` : 'Your turn. '),
+        lastCall ? ['Last time, ', colorWord(lastCall.color), ` removed ${took === 0 ? 'nothing' : `${took} ${took === 1 ? 'candy' : 'candies'}`}. `] : null,
+        'Name a color. Your opponent must remove their lowest candy of that color, and everything below it.',
+      ].flat());
     },
 
     pickColor({ signal }) {
@@ -425,13 +504,25 @@ export function createGameView({ services, onMenu }) {
         delete label.dataset.active;
       }
       view.updateScoreboard(session);
-      youWon ? audio.win() : audio.lose();
+      const pass = cfg.passAndPlay;
+      const good = pass || youWon; // with two people someone in the room always won
+      good ? audio.win() : audio.lose();
       const bo = session.mode === SESSION_MODES.BEST_OF;
       const you = session.wins[cfg.you.id];
       const opp = session.wins[cfg.opponent.id];
       let headline;
       let detail;
-      if (matchOver) {
+      if (pass) {
+        const [a, b] = session.playerIds;
+        const winnerId = session.results.at(-1).winnerId;
+        const winner = cfg.players[winnerId];
+        const loser = cfg.players[winnerId === a ? b : a];
+        headline = matchOver ? `${winner} wins the series!` : `${winner} wins!`;
+        detail = matchOver
+          ? `Final score ${session.wins[a]} – ${session.wins[b]} in a best of ${session.bestOf}.`
+          : `${winner} named the color of ${loser}'s top candy.`;
+        if (bo && !matchOver) detail += ` First to ${winsNeeded(session.bestOf)} takes the series.`;
+      } else if (matchOver) {
         headline = youWon ? 'You win the series!' : `${cfg.opponent.name} wins the series`;
         detail = `Final score ${you} – ${opp} in a best of ${session.bestOf}.`;
       } else {
@@ -442,7 +533,7 @@ export function createGameView({ services, onMenu }) {
         if (bo) detail += ` First to ${winsNeeded(session.bestOf)} takes the series.`;
       }
       setStatus([
-        h('div', { class: `result ${youWon ? 'won' : 'lost'}` }, headline),
+        h('div', { class: `result ${good ? 'won' : 'lost'}` }, headline),
         h('div', { class: 'result-detail' }, detail),
         matchOver ? null : h('div', { class: 'result-next' }, `${nextFirstName} ${nextFirstName === 'You' ? 'start' : 'starts'} first next game.`),
       ]);

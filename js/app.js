@@ -16,7 +16,7 @@ import { createRng, randomSeed } from './core/rng.js';
 import { dealHands, createGame, getPlayer } from './core/engine.js';
 import { createBrain } from './core/ai.js';
 import { createSession, finishGame, startNextGame, sessionEffect } from './core/session.js';
-import { runGame, createHumanController, createCpuController } from './game/controllers.js';
+import { runGame, createHumanController, createCpuController, createPassController } from './game/controllers.js';
 import { defaultStats, normalizeStats, recordGame, recordMatch } from './game/stats.js';
 import { AbortedError, sleep, confirmDialog } from './ui/dom.js';
 import { installCandyDefs } from './ui/candy.js';
@@ -89,19 +89,20 @@ export async function boot() {
 
   // ---------------------------------------------------------------- navigation
   const goMenu = () =>
-    show(menuScreen({ onPlay: goSetup, onHow: goHow, onSettings: goSettings, onAbout: goAbout }));
+    show(menuScreen({ onPlay: () => goSetup(false), onTwoPlayer: () => goSetup(true), onHow: goHow, onSettings: goSettings, onAbout: goAbout }));
   const goHow = () => show(howToScreen({ onBack: goMenu }));
   const goAbout = () => show(aboutScreen({ onBack: goMenu }));
-  const goSetup = () =>
+  const goSetup = (twoPlayer) =>
     show(
       setupScreen({
         initial: setup,
+        twoPlayer,
         onBack: goMenu,
         onStart: async (chosen) => {
           setup = chosen;
           await storage.set(STORAGE_KEYS.setup, setup);
           audio.tap();
-          playMatch(setup);
+          playMatch(setup, twoPlayer);
         },
       }),
     );
@@ -134,17 +135,21 @@ export async function boot() {
     return book;
   }
 
-  async function playMatch(chosen) {
+  async function playMatch(chosen, twoPlayer) {
     const abort = new AbortController();
     matchAbort = abort;
     const { signal } = abort;
-    const opponent = { id: 'p2', name: 'Computer', kind: 'cpu', difficulty: chosen.difficulty };
+    const first = twoPlayer ? { id: 'p1', name: 'Player 1', kind: 'human' } : YOU;
+    const second = twoPlayer
+      ? { id: 'p2', name: 'Player 2', kind: 'human' }
+      : { id: 'p2', name: 'Computer', kind: 'cpu', difficulty: chosen.difficulty };
+    const players = [first, second];
     const makeSession = () =>
       createSession({
         mode: chosen.mode,
         bestOf: chosen.bestOf,
         rule: chosen.rule,
-        playerIds: [YOU.id, opponent.id],
+        playerIds: [first.id, second.id],
         firstPlayerId: chosen.firstPlayerId,
       });
     let session = makeSession();
@@ -158,16 +163,18 @@ export async function boot() {
         const seed = fixedSeed === null ? randomSeed() : fixedSeed + dealCounter;
         dealCounter += 1;
         const rng = createRng(seed);
-        const [hand, cpuLineup] = dealHands(2, chosen.candies, rng);
+        const hands = dealHands(2, chosen.candies, rng);
+        const lineups = { [first.id]: hands[0], [second.id]: hands[1] };
         const book = pickBook(rng);
 
         view.mount({
           session,
-          you: YOU,
-          opponent,
+          you: first,
+          opponent: second,
+          passAndPlay: twoPlayer,
           candies: chosen.candies,
           book,
-          hand,
+          hand: twoPlayer ? [] : lineups[first.id], // never draw a row before its owner uncovers it
           effect: sessionEffect(session),
           marks: settings.marks,
           labels: settings.labels,
@@ -175,47 +182,62 @@ export async function boot() {
         });
         view.syncTurn({ pickerId: session.firstPlayerId });
 
-        const order = await view.arrange({ signal });
+        if (twoPlayer) {
+          // Whoever names first arranges last, so they can start without another handoff.
+          const order = [...players].sort((a) => (a.id === session.firstPlayerId ? 1 : -1));
+          for (const p of order) {
+            await view.handoff({ toId: p.id, signal });
+            view.setSeat(p.id, { slots: lineups[p.id], length: chosen.candies });
+            view.syncTurn({ pickerId: session.firstPlayerId });
+            lineups[p.id] = await view.arrange({ signal });
+          }
+        } else {
+          lineups[first.id] = await view.arrange({ signal });
+        }
 
-        const state = createGame({
-          players: [YOU, opponent],
-          lineups: { [YOU.id]: order, [opponent.id]: cpuLineup },
-          firstPlayerId: session.firstPlayerId,
-        });
-        const brain = createBrain({
-          level: chosen.difficulty,
-          rng: createRng(seed ^ 0x9e3779b9),
-          ownLineup: cpuLineup,
-          opponentCandies: chosen.candies,
-          feedback: chosen.feedback,
-        });
-        const controllers = {
-          [YOU.id]: createHumanController({ playerId: YOU.id, view, audio, platform: services.platform }),
-          [opponent.id]: createCpuController({
-            playerId: opponent.id,
+        const state = createGame({ players, lineups, firstPlayerId: session.firstPlayerId });
+        const human = { view, audio, platform: services.platform };
+        const controllers = {};
+        if (twoPlayer) {
+          for (const p of players) controllers[p.id] = createPassController({ playerId: p.id, feedback: chosen.feedback, ...human });
+        } else {
+          const brain = createBrain({
+            level: chosen.difficulty,
+            rng: createRng(seed ^ 0x9e3779b9),
+            ownLineup: lineups[second.id],
+            opponentCandies: chosen.candies,
+            feedback: chosen.feedback,
+          });
+          controllers[first.id] = createHumanController({ playerId: first.id, ...human });
+          controllers[second.id] = createCpuController({
+            playerId: second.id,
             brain,
             view,
             feedback: chosen.feedback,
             jitter: () => Math.round(Math.random() * 500),
-          }),
-        };
+          });
+        }
 
         const { winnerId, turns } = await runGame({ state, controllers, view, signal });
-        const youWon = winnerId === YOU.id;
+        const youWon = winnerId === first.id;
 
-        view.revealOpponent(cpuLineup, getPlayer(state, opponent.id).length);
+        if (twoPlayer) view.revealBoth(getPlayer(state, first.id), getPlayer(state, second.id));
+        else view.revealOpponent(lineups[second.id], getPlayer(state, second.id).length);
         const outcome = finishGame(session, winnerId);
         gamesThisSession += 1;
 
-        recordGame(stats, { difficulty: chosen.difficulty, won: youWon });
-        if (outcome.matchOver) recordMatch(stats, { won: youWon });
-        await storage.set(STORAGE_KEYS.stats, stats);
-        services.playGames.submitGameResult({ difficulty: chosen.difficulty, won: youWon, turns, sessionMode: chosen.mode }).catch(() => {});
-        if (outcome.matchOver) services.playGames.submitMatchResult({ difficulty: chosen.difficulty, won: youWon, bestOf: chosen.bestOf }).catch(() => {});
+        // Only games against the computer go in the saved record.
+        if (!twoPlayer) {
+          recordGame(stats, { difficulty: chosen.difficulty, won: youWon });
+          if (outcome.matchOver) recordMatch(stats, { won: youWon });
+          await storage.set(STORAGE_KEYS.stats, stats);
+          services.playGames.submitGameResult({ difficulty: chosen.difficulty, won: youWon, turns, sessionMode: chosen.mode }).catch(() => {});
+          if (outcome.matchOver) services.playGames.submitMatchResult({ difficulty: chosen.difficulty, won: youWon, bestOf: chosen.bestOf }).catch(() => {});
+        }
         services.ads.onGameOver({ gamesThisSession, matchOver: outcome.matchOver }).catch(() => {});
 
         await sleep(PACING.revealPause, signal);
-        const nextFirstName = outcome.nextFirstPlayerId === YOU.id ? 'You' : opponent.name;
+        const nextFirstName = players.find((p) => p.id === outcome.nextFirstPlayerId).name;
         const choice = await view.showGameOver({
           youWon,
           session,

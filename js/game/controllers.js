@@ -8,7 +8,7 @@
 // A future RemoteController implements the same three methods by sending/receiving messages.
 
 import { COLOR_LABELS, FEEDBACK, PACING } from '../core/config.js';
-import { nameColor, resolveRemoval, endTurn, validateTap, validateOkWithoutRemoval } from '../core/engine.js';
+import { nameColor, resolveRemoval, endTurn, validateTap, validateOkWithoutRemoval, getPlayer } from '../core/engine.js';
 import { sleep } from '../ui/dom.js';
 
 export async function runGame({ state, controllers, view, signal }) {
@@ -89,6 +89,41 @@ export function createHumanController({ playerId, view, audio, platform }) {
       // We named a color and the opponent has resolved it.
       view.showOpponentResult(result);
       await sleep(PACING.resultPause, signal);
+    },
+  };
+}
+
+/**
+ * A person sharing one device with another person ("pass and play").
+ * The device changes hands once per turn: the picker names a color, a cover screen goes up, and the
+ * target uncovers, removes, then names a color on the same screen.
+ */
+export function createPassController({ playerId, view, audio, platform, feedback = FEEDBACK.NONE }) {
+  const human = createHumanController({ playerId, view, audio, platform });
+  let lastCall = null; // what happened to the color this player named last
+
+  return {
+    kind: 'human',
+    playerId,
+
+    async chooseColor({ signal }) {
+      // This player is already holding the device with their own row showing.
+      view.showPickPrompt(feedback === FEEDBACK.COUNT ? lastCall : null);
+      const color = await view.pickColor({ signal });
+      view.showYouNamed(color);
+      return color;
+    },
+
+    async performRemoval({ state, color, signal }) {
+      await view.handoff({ toId: playerId, color, signal });
+      view.setSeat(playerId, getPlayer(state, playerId));
+      view.syncTurn(state);
+      return human.performRemoval({ state, color, signal });
+    },
+
+    async observe({ result }) {
+      // The OTHER player is holding the device now, so show nothing. Remember it for our next turn.
+      lastCall = { color: result.color, removedCount: result.removedCount };
     },
   };
 }

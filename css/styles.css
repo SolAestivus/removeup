@@ -81,6 +81,7 @@ a { color: var(--good); }
 }
 .logo { font-family: var(--serif); font-size: clamp(44px, 14vw, 64px); margin: 0; letter-spacing: .01em; text-shadow: 0 3px 0 rgba(0, 0, 0, .45); }
 .tagline { margin: 6px 0 26px; font-style: italic; opacity: .85; font-family: var(--serif); }
+.tagline span { display: inline-block; }
 .menu-buttons { display: flex; flex-direction: column; gap: 12px; max-width: 320px; margin: 0 auto; }
 .byline { margin-top: 28px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; opacity: .65; }
 
@@ -245,6 +246,16 @@ a { color: var(--good); }
 .result.lost { color: var(--bad); }
 .result-detail { margin-top: 2px; }
 .result-next { margin-top: 4px; font-size: 13px; color: var(--ink-soft); }
+
+/* ---------- pass and play cover ---------- */
+.screen.game { position: relative; }
+.game.covered .table, .game.covered .panel { visibility: hidden; }
+.cover { position: absolute; left: 0; right: 0; top: 56px; bottom: 0; z-index: 20; display: flex; padding: 20px; overflow-y: auto; }
+.cover-card { margin: auto; width: 100%; max-width: 360px; background: var(--paper); color: var(--ink); border-radius: 16px; padding: 24px 20px; text-align: center; box-shadow: 0 10px 30px rgba(0, 0, 0, .6); }
+.cover-pass { margin: 0; font-weight: 800; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
+.cover-name { margin: 4px 0 14px; font-family: var(--serif); font-size: 40px; }
+.cover-named { margin: 0 0 18px; font-size: 18px; }
+.cover-note { margin: 14px 0 0; font-size: 13px; color: var(--ink-soft); }
 
 /* ---------- modal ---------- */
 .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(10, 6, 3, .68); }

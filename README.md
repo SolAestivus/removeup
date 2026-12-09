@@ -2,7 +2,7 @@
 
 by **Sol Aestivus Apps** · solaestivus@aol.com
 
-A digital version of the "remove up to" candy game. Hide your row of candies behind a 1912 school textbook, name a color, and try to take your opponent's top candy. Version 1 is you against the computer (Easy or Normal). The code is organised so Android, ads, a paid ad-free unlock, friends, and 3-4 players can be added without rewriting the game.
+A digital version of the "remove up to" candy game. Hide your row of candies behind a 1912 school textbook, name a color, and try to take your opponent's top candy. Play the computer (Easy or Normal), or two people can share one device (pass and play). The code is organised so Android, ads, a paid ad-free unlock, online friends, and 3-4 players can be added without rewriting the game.
 
 ## Play it
 
@@ -20,7 +20,7 @@ Handy URL options while developing: `?seed=123` makes every deal repeatable, `?f
 ## Test and build
 
 ```
-npm test           # 20 rule, session, stats and computer-opponent tests (Node 20+, no dependencies)
+npm test           # 21 rule, session, pass-and-play, stats and computer-opponent tests (Node 20+, no dependencies)
 npm run build      # writes dist/index.html, one file with CSS + JS + icon inlined
 ```
 
@@ -40,6 +40,7 @@ npm run build      # writes dist/index.html, one file with CSS + JS + icon inlin
 - When the computer names a color, tap your lowest candy of that color. A thick red X corrects a wrong tap. Then press OK.
 - Removed candies dissolve in odd-numbered games and disappear in even-numbered games.
 - You win by naming the color that takes the opponent's top candy.
+- Two Players: each arranges in secret, and a cover screen hides both rows at every handoff (one per turn). Both rows are revealed at the end. The score lasts for that match only.
 - After a game: Make-it-take-it (winner first), Standard (loser first) or Alternating. Sessions are Play Forever or Best-of 3, 5 or 7.
 
 ### Choices made where the brief was silent

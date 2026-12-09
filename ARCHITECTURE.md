@@ -13,6 +13,8 @@ ui/ (draws, reports taps)  <-  game/ (controllers, runGame)  <-  core/ (rules, s
 - **ui/** only draws and reports taps. `gameView.js` exposes promise-based prompts (`pickColor`, `removalAction`, `arrange`) so controllers can simply `await` a person.
 - **services/** is created once in `services/index.js`. Swap an entry to change platform behaviour.
 
+Pass and play uses `createPassController`: its `performRemoval` raises the cover (`view.handoff`), then redraws the table from that player's side (`view.setSeat`).
+
 ## Key rule facts (engine.js)
 
 - A row is an array, index 0 = top. Removal always takes a candy and everything below it, so the survivors are always the first `length` candies of the original row.
